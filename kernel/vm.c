@@ -449,3 +449,24 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
     return -1;
   }
 }
+// Cấp phát lazy một trang cho địa chỉ va.
+// Trả về địa chỉ vật lý của trang, hoặc 0 nếu va không hợp lệ hoặc hết bộ nhớ.
+uint64
+vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
+{
+  if(va >= sz)
+    return 0;
+  va = PGROUNDDOWN(va);
+  pte_t *pte = walk(pagetable, va, 0);
+  if(pte && (*pte & PTE_V))
+    return 0;                 
+  char *mem = kalloc();
+  if(mem == 0)
+    return 0;
+  memset(mem, 0, PGSIZE);
+  if(mappages(pagetable, va, PGSIZE, (uint64)mem, PTE_R|PTE_W|PTE_U) != 0){
+    kfree(mem);
+    return 0;
+  }
+  return (uint64)mem;
+}
