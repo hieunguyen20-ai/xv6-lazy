@@ -479,8 +479,6 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
     return -1;
   }
 }
-<<<<<<< Updated upstream
-=======
 // Cấp phát lazy một trang cho địa chỉ va.
 // Trả về địa chỉ vật lý của trang, hoặc 0 nếu va không hợp lệ hoặc hết bộ nhớ.
 uint64
@@ -502,4 +500,3 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
   }
   return (uint64)mem;
 }
->>>>>>> Stashed changes
