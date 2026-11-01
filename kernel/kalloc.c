@@ -80,3 +80,23 @@ kalloc(void)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
 }
+
+// ham dem so trang trong
+uint64 kfreecount(void) {
+  struct run *r;
+  uint64 count = 0;
+  
+  // Khoa (lock) de tranh xung dot du lieu
+  acquire(&kmem.lock);
+  
+  // Dem so trang trong list
+  r = kmem.freelist;
+  while(r) {
+    count++;
+    r = r->next;
+  }
+  
+  // Mo khoa sau khi dem xong
+  release(&kmem.lock);
+  return count;
+}
