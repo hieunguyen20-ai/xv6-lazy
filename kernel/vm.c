@@ -366,14 +366,30 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
     va0 = PGROUNDDOWN(dstva);
     if(va0 >= MAXVA)
       return -1;
+
     pte = walk(pagetable, va0, 0);
-    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
-       (*pte & PTE_W) == 0)
+
+    // Lazy allocation: allocate page if not mapped.
+    if(pte == 0 || (*pte & PTE_V) == 0){
+      struct proc *p = myproc();
+
+      if(p == 0 || pagetable != p->pagetable ||
+         vmfault(pagetable, va0, p->sz) == 0)
+        return -1;
+
+      pte = walk(pagetable, va0, 0);
+      if(pte == 0 || (*pte & PTE_V) == 0)
+        return -1;
+    }
+
+    if((*pte & PTE_U) == 0 || (*pte & PTE_W) == 0)
       return -1;
+
     pa0 = PTE2PA(*pte);
     n = PGSIZE - (dstva - va0);
     if(n > len)
       n = len;
+
     memmove((void *)(pa0 + (dstva - va0)), src, n);
 
     len -= n;
