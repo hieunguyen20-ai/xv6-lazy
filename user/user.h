@@ -22,6 +22,7 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int freepages(void); // khai bao ten ham dem so luong trang trong de nguoi dung co the goi
 
 // ulib.c
 int stat(const char*, struct stat*);
