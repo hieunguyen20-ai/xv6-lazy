@@ -1,200 +1,188 @@
+# Tuần 3 - Rà soát quản lý bộ nhớ trong Fork, Exit và Exec
 
-# Week 3 - Fork, Exit and Exec Memory Review
+**Dự án:** Lazy Allocation và Demand Paging (xv6-riscv)  
+**Thành viên:** Phạm Quốc Cường  
+**Tuần:** 3
 
-**Project:** Lazy Allocation and Demand Paging (xv6-riscv)  
-**Member:** Pham Quoc Cuong  
-**Week:** 3
+## 1. Mục tiêu
 
-## 1. Objective
+Rà soát việc quản lý bộ nhớ khi một tiến trình sử dụng cơ chế Lazy Allocation và sau đó thực hiện các thao tác `fork()`, `exit()` hoặc `exec()`.
 
-Review memory management when a process uses lazy allocation and then performs fork(), exit(), or exec().
+Việc rà soát tập trung vào các hàm sau:
 
-The review focuses on the following functions:
+- `uvmcopy()`
+- `proc_freepagetable()`
+- `uvmfree()`
+- `uvmunmap()`
+- `freewalk()`
 
-- uvmcopy()
-- proc_freepagetable()
-- uvmfree()
-- uvmunmap()
-- freewalk()
+Các mục tiêu chính cần đảm bảo:
 
-The main goal is to ensure that:
+1. `fork()` xử lý đúng các trang chưa được cấp phát bộ nhớ vật lý.
+2. `exit()` giải phóng bộ nhớ vật lý đã được cấp phát.
+3. `exec()` giải phóng đúng bảng trang cũ.
+4. Các trang lazy chưa được ánh xạ không gây ra lỗi kernel panic.
+5. Không xảy ra rò rỉ trang bộ nhớ vật lý và các trang dùng để lưu cấu trúc bảng trang.
 
-1. fork() correctly handles pages that have not been allocated.
-2. exit() releases allocated physical memory.
-3. exec() releases the old page table correctly.
-4. Unmapped lazy pages do not cause kernel panic.
-5. Physical pages and page-table pages are not leaked.
+## 2. Rà soát fork() và uvmcopy()
 
-## 2. Review of fork() and uvmcopy()
+### 2.1. Tạo tiến trình
 
-### 2.1. Process creation
+Trong xv6, hàm `fork()` tạo một tiến trình con dựa trên tiến trình cha.
 
-In xv6, fork() creates a child process based on the parent process.
+Kernel sử dụng hàm `uvmcopy()` để sao chép các trang bộ nhớ người dùng đã được cấp phát của tiến trình cha sang bảng trang của tiến trình con.
 
-The kernel uses uvmcopy() to copy the parent's allocated user memory pages into the child's page table.
+Với cơ chế Lazy Allocation, một số trang địa chỉ ảo có thể chưa được cấp phát bộ nhớ vật lý.
 
-With Lazy Allocation, some virtual pages may not have physical memory allocated yet.
+### 2.2. Hoạt động của uvmcopy()
 
-### 2.2. Behavior of uvmcopy()
+Hàm `uvmcopy()` trong `kernel/vm.c` duyệt qua các trang bộ nhớ ảo của tiến trình cha.
 
-The function uvmcopy() in kernel/vm.c iterates through the parent's virtual memory pages.
+Đối với mỗi trang:
 
-For each page:
+1. Gọi `walk()` để tìm mục tương ứng trong bảng trang (Page Table Entry - PTE).
+2. Nếu trang chưa được ánh xạ, bỏ qua trang đó.
+3. Nếu trang đã được ánh xạ, cấp phát một trang bộ nhớ vật lý mới bằng `kalloc()`.
+4. Sao chép dữ liệu của trang bằng `memmove()`.
+5. Ánh xạ trang mới vào bảng trang của tiến trình con bằng `mappages()`.
 
-1. Call walk() to find its Page Table Entry (PTE).
-2. If the page is not mapped, skip it.
-3. If the page is mapped, allocate a new physical page using kalloc().
-4. Copy the page data using memmove().
-5. Map the new page into the child's page table using mappages().
+### 2.3. Xử lý Lazy Allocation
 
-### 2.3. Lazy allocation handling
+Các trang lazy chưa được ánh xạ sẽ được bỏ qua thay vì gây ra lỗi kernel panic.
 
-Unmapped lazy pages are skipped instead of causing a kernel panic.
+Tiến trình con kế thừa kích thước không gian địa chỉ ảo của tiến trình cha, nhưng các trang lazy này vẫn chưa được ánh xạ.
 
-The child inherits the parent's virtual memory size, but these lazy pages remain unmapped.
+Khi tiến trình con truy cập một trong những trang đó lần đầu tiên, hàm `vmfault()` có thể cấp phát bộ nhớ vật lý cho trang tương ứng.
 
-When the child accesses such a page for the first time, vmfault() can allocate physical memory for it.
+### 2.4. Kết quả mong đợi
 
-### 2.4. Expected result
+- `fork()` hoạt động đúng với cả các trang đã được ánh xạ và các trang lazy chưa được ánh xạ.
+- Các trang đã được cấp phát sẽ được sao chép sang những trang bộ nhớ vật lý riêng biệt.
+- Các trang lazy chưa được ánh xạ không tiêu tốn bộ nhớ vật lý không cần thiết.
+- Bộ nhớ được cấp phát cho tiến trình con có thể được giải phóng khi tiến trình con được thu hồi.
 
-- fork() works with both mapped and unmapped lazy pages.
-- Allocated pages are copied to separate physical pages.
-- Unmapped lazy pages do not consume unnecessary physical memory.
-- Memory allocated to the child can be released when the child is cleaned up.
+**Trạng thái:** Đã hoàn thành rà soát mã nguồn; đang chờ kiểm thử rò rỉ bộ nhớ.
 
-Status: Code review completed; memory leak test pending.
+## 3. Rà soát exit(), wait() và giải phóng bộ nhớ
 
-## 3. Review of exit(), wait() and Memory Cleanup
+### 3.1. Kết thúc tiến trình
 
-### 3.1. Process termination
+Trong xv6, hàm `exit()` kết thúc tiến trình hiện tại.
 
-In xv6, exit() terminates the current process.
+Hàm này đóng các tệp đang mở, giải phóng thư mục làm việc hiện tại và chuyển trạng thái của tiến trình thành `ZOMBIE`.
 
-The function closes open files, releases the current
-working directory, and changes the process state
-to ZOMBIE.
+Bộ nhớ người dùng của tiến trình không được giải phóng ngay lập tức bởi `exit()`. Bộ nhớ này được giải phóng khi tiến trình cha gọi `wait()` để thu hồi tiến trình con đã kết thúc.
 
-The process's user memory is not immediately freed
-by exit(). It is released when the parent calls
-wait() and reaps the zombie process.
+### 3.2. Luồng giải phóng bộ nhớ
 
-### 3.2. Memory cleanup flow
+Trình tự giải phóng tài nguyên thông thường:
 
-The normal cleanup sequence is:
-
+```text
 exit()
-  -> Process becomes ZOMBIE
-  -> Parent calls wait()
-  -> wait() calls freeproc()
-  -> freeproc() calls proc_freepagetable()
-  -> proc_freepagetable() calls uvmfree()
-  -> uvmfree() calls uvmunmap() and freewalk()
+   -> Tiến trình chuyển sang trạng thái ZOMBIE
+   -> Tiến trình cha gọi wait()
+   -> wait() gọi freeproc()
+   -> freeproc() gọi proc_freepagetable()
+   -> proc_freepagetable() gọi uvmfree()
+   -> uvmfree() gọi uvmunmap() và freewalk()
+```
 
-### 3.3. Role of each function
+### 3.3. Vai trò của từng hàm
 
-- exit(): terminates the process and marks it ZOMBIE.
-- wait(): waits for a child and reaps it after termination.
-- freeproc(): releases remaining process resources.
-- proc_freepagetable(): removes special mappings
-  (TRAMPOLINE and TRAPFRAME) and frees user memory.
-- uvmfree(): frees mapped user pages and page tables.
-- uvmunmap(): removes mappings and optionally frees
-  their physical pages.
-- freewalk(): recursively frees page-table pages
-  after leaf mappings have been removed.
+- `exit()`: Kết thúc tiến trình và đánh dấu trạng thái của tiến trình là `ZOMBIE`.
+- `wait()`: Chờ tiến trình con kết thúc và thu hồi tiến trình đó.
+- `freeproc()`: Giải phóng các tài nguyên còn lại của tiến trình.
+- `proc_freepagetable()`: Gỡ bỏ các ánh xạ đặc biệt (`TRAMPOLINE` và `TRAPFRAME`), đồng thời giải phóng bộ nhớ người dùng.
+- `uvmfree()`: Giải phóng các trang bộ nhớ người dùng đã được ánh xạ và các bảng trang.
+- `uvmunmap()`: Xóa các ánh xạ và tùy chọn giải phóng các trang bộ nhớ vật lý tương ứng.
+- `freewalk()`: Giải phóng đệ quy các trang cấu trúc bảng trang sau khi các ánh xạ ở cấp lá đã được gỡ bỏ.
 
-### 3.4. Lazy Allocation handling
+### 3.4. Xử lý Lazy Allocation
 
-With Lazy Allocation, some virtual pages do not have
-physical pages allocated.
+Với cơ chế Lazy Allocation, một số trang địa chỉ ảo chưa được cấp phát trang bộ nhớ vật lý.
 
-The modified uvmunmap() skips these unmapped pages
-instead of causing a kernel panic.
+Hàm `uvmunmap()` đã được điều chỉnh để bỏ qua các trang chưa được ánh xạ này thay vì gây ra lỗi kernel panic.
 
-Mapped user pages are released through kfree().
-After leaf mappings are removed, freewalk() releases
-the remaining page-table structures.
+Các trang bộ nhớ người dùng đã được ánh xạ sẽ được giải phóng thông qua `kfree()`.
 
-### 3.5. Expected result
+Sau khi các ánh xạ ở cấp lá được gỡ bỏ, `freewalk()` giải phóng các cấu trúc bảng trang còn lại.
 
-- Mapped user pages are released.
-- Unmapped lazy pages do not cause panic.
-- Page-table pages are also released.
-- Repeated fork(), exit(), and wait() operations
-  should not continuously reduce free memory.
+### 3.5. Kết quả mong đợi
 
-Status: Code review completed; leak test pending.
+- Các trang bộ nhớ người dùng đã được ánh xạ được giải phóng.
+- Các trang lazy chưa được ánh xạ không gây ra kernel panic.
+- Các trang dùng để lưu cấu trúc bảng trang cũng được giải phóng.
+- Việc lặp lại các thao tác `fork()`, `exit()` và `wait()` không làm lượng bộ nhớ trống giảm liên tục.
 
-## 4. Review of exec() and Old Memory Cleanup
+**Trạng thái:** Đã hoàn thành rà soát mã nguồn; đang chờ kiểm thử rò rỉ bộ nhớ.
 
-### 4.1. Purpose of exec()
+## 4. Rà soát exec() và giải phóng bộ nhớ cũ
 
-The exec() function replaces the current process's
-user program with a new executable program.
+### 4.1. Mục đích của exec()
 
-Unlike fork(), exec() does not create a new process.
-The process retains its PID but receives a new
-user address space.
+Hàm `exec()` thay thế chương trình người dùng hiện tại của tiến trình bằng một chương trình thực thi mới.
 
-### 4.2. Creating a new page table
+Khác với `fork()`, `exec()` không tạo ra tiến trình mới.
 
-exec() calls proc_pagetable() to create a new
-page table for the new program.
+Tiến trình vẫn giữ nguyên PID nhưng được cấp một không gian địa chỉ người dùng mới.
 
-In the current eager-loading implementation,
-uvmalloc() allocates memory and loadseg() loads
-ELF program segments into physical pages.
+### 4.2. Tạo bảng trang mới
 
-exec() also prepares the new user stack and
-copies command-line arguments into it.
+`exec()` gọi `proc_pagetable()` để tạo bảng trang mới cho chương trình.
 
-### 4.3. Replacing the old address space
+Trong cơ chế nạp chương trình hiện tại (Eager Loading):
 
-After successfully preparing the new program,
-exec() performs the following operations:
+- `uvmalloc()` cấp phát bộ nhớ.
+- `loadseg()` nạp các phân đoạn chương trình ELF vào những trang bộ nhớ vật lý.
 
-1. Save the old page table and its size.
-2. Replace p->pagetable with the new page table.
-3. Update p->sz and the execution registers.
-4. Call proc_freepagetable() to free the old memory.
+`exec()` cũng chuẩn bị ngăn xếp người dùng mới và sao chép các đối số dòng lệnh vào ngăn xếp đó.
 
-Cleanup flow:
+### 4.3. Thay thế không gian địa chỉ cũ
 
+Sau khi chuẩn bị thành công chương trình mới, `exec()` thực hiện các thao tác sau:
+
+1. Lưu lại bảng trang cũ và kích thước của nó.
+2. Thay thế `p->pagetable` bằng bảng trang mới.
+3. Cập nhật `p->sz` và các thanh ghi thực thi.
+4. Gọi `proc_freepagetable()` để giải phóng bộ nhớ cũ.
+
+Luồng giải phóng:
+
+```text
 exec()
-  -> proc_freepagetable()
-  -> uvmfree()
-  -> uvmunmap()
-  -> freewalk()
+   -> proc_freepagetable()
+   -> uvmfree()
+   -> uvmunmap()
+   -> freewalk()
+```
 
-### 4.4. Handling exec() failure
+### 4.4. Xử lý khi exec() thất bại
 
-If exec() fails before committing the new program:
+Nếu `exec()` thất bại trước khi hoàn tất việc thay thế chương trình:
 
-- The temporary new page table is freed.
-- The old process page table is preserved.
-- Temporary resources are released.
-- exec() returns -1.
+- Bảng trang mới được tạo tạm thời sẽ được giải phóng.
+- Bảng trang cũ của tiến trình được giữ nguyên.
+- Các tài nguyên tạm thời được giải phóng.
+- `exec()` trả về `-1`.
 
-This prevents memory leaks and preserves the
-previous program when loading fails.
+Cách xử lý này giúp tránh rò rỉ bộ nhớ và bảo toàn chương trình cũ khi quá trình nạp chương trình mới thất bại.
 
-### 4.5. Lazy Allocation compatibility
+### 4.5. Khả năng tương thích với Lazy Allocation
 
-The old process may contain both mapped pages
-and unmapped lazy pages.
+Không gian địa chỉ cũ của tiến trình có thể chứa cả các trang đã được ánh xạ và các trang lazy chưa được ánh xạ.
 
-During cleanup, uvmunmap() skips unmapped lazy
-pages and frees mapped physical pages.
+Trong quá trình giải phóng:
 
-freewalk() releases the page-table structures
-after leaf mappings have been removed.
+- `uvmunmap()` bỏ qua các trang lazy chưa được ánh xạ.
+- Các trang bộ nhớ vật lý đã được ánh xạ sẽ được giải phóng.
 
-### 4.6. Expected result
+Sau khi các ánh xạ ở cấp lá được gỡ bỏ, `freewalk()` giải phóng các cấu trúc bảng trang.
 
-- Successful exec() releases old user memory.
-- Failed exec() preserves the old address space.
-- Unmapped lazy pages do not cause kernel panic.
-- Physical and page-table memory is not leaked.
+### 4.6. Kết quả mong đợi
 
-Status: Code flow reviewed; runtime leak test pending.
+- Khi `exec()` thành công, bộ nhớ người dùng cũ được giải phóng.
+- Khi `exec()` thất bại, không gian địa chỉ cũ được giữ nguyên.
+- Các trang lazy chưa được ánh xạ không gây ra lỗi kernel panic.
+- Không xảy ra rò rỉ bộ nhớ vật lý và bộ nhớ dùng cho cấu trúc bảng trang.
 
+**Trạng thái:** Đã rà soát luồng xử lý mã nguồn; đang chờ kiểm thử rò rỉ bộ nhớ khi chạy thực tế.
