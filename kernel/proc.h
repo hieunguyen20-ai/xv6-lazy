@@ -80,6 +80,15 @@ struct trapframe {
 };
 
 enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
+#define NSEG 4
+
+struct segment {
+  uint64 va;
+  uint64 memsz;
+  uint64 filesz;
+  uint64 off;
+  int perm;
+};
 
 // Per-process state
 struct proc {
@@ -103,5 +112,11 @@ struct proc {
   struct context context;      // swtch() here to run process
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
+
+// Thong tin chuong trinh ELF
+  struct inode *exe;
+  struct segment seg[NSEG];
+  int nseg;
+
   char name[16];               // Process name (debugging)
 };
