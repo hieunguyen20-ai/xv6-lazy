@@ -486,7 +486,15 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
   va = PGROUNDDOWN(va);
   pte_t *pte = walk(pagetable, va, 0);
   if(pte && (*pte & PTE_V))
-    return 0;                 
+    return 0; 
+  // Demand paging: trang thuộc một segment ELF thì đọc từ file
+  struct proc *p = myproc();
+  if(p && pagetable == p->pagetable){
+    struct segment *s = findseg(p, va);
+    if(s)
+      return loadsegpage(p, s, va);
+  }
+  // Còn lại là trang heap: cấp trang 0 như cũ                
   char *mem = kalloc();
   if(mem == 0)
     return 0;

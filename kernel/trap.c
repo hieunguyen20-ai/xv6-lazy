@@ -67,7 +67,7 @@ usertrap(void)
     syscall();
   } else if((which_dev = devintr()) != 0){
     // ok
-  } else if((r_scause() == 13 || r_scause() == 15) &&
+    } else if((r_scause() == 12 || r_scause() == 13 || r_scause() == 15) &&
             vmfault(p->pagetable, r_stval(), p->sz) != 0){
     // đã cấp trang lazy; quay lại user và chạy lại lệnh lỗi (không cộng epc)
   } else {
