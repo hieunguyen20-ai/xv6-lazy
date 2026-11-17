@@ -146,7 +146,8 @@ UPROGS=\
 	$U/_lazytests\
 	$U/_edgetests\
 	$U/_t11\
-
+	$U/_t8hieu\
+	
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 
