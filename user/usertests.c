@@ -3060,11 +3060,20 @@ countfree()
   
   return n;
 }
-
+// Demand paging: nạp trước toàn bộ mã và dữ liệu của chính usertests,
+// để lần đếm trang trống đầu và cuối không bị lệch do trang được nạp dần.
+extern char end[];
+static void
+prefault_self(void)
+{
+  for(uint64 a = 0; a < (uint64)end; a += PGSIZE)
+    (void)*(volatile char *)a;
+}
 int
 drivetests(int quick, int continuous, char *justone) {
   do {
     printf("usertests starting\n");
+    prefault_self();
     int free0 = countfree();
     int free1 = 0;
     if (runtests(quicktests, justone, continuous)) {
