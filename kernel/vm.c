@@ -447,8 +447,16 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
   while(got_null == 0 && max > 0){
     va0 = PGROUNDDOWN(srcva);
     pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0)
-      return -1;
+    if(pa0 == 0){
+      // trang chưa có: heap lazy hoặc trang segment chưa nạp
+      struct proc *p = myproc();
+      if(p == 0 || pagetable != p->pagetable ||
+         vmfault(pagetable, va0, p->sz) == 0)
+        return -1;
+      pa0 = walkaddr(pagetable, va0);
+      if(pa0 == 0)
+        return -1;
+    }
     n = PGSIZE - (srcva - va0);
     if(n > max)
       n = max;
