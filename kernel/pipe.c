@@ -76,10 +76,16 @@ pipeclose(struct pipe *pi, int writable)
 int
 pipewrite(struct pipe *pi, uint64 addr, int n)
 {
+  
   int i = 0;
   struct proc *pr = myproc();
 
+  // Nap truoc cac trang user truoc khi giu spinlock.
+  if(n > 0 && prefaultuser(addr, n, 0) < 0)
+    return -1;
+
   acquire(&pi->lock);
+
   while(i < n){
     if(pi->readopen == 0 || killed(pr)){
       release(&pi->lock);
@@ -105,11 +111,21 @@ pipewrite(struct pipe *pi, uint64 addr, int n)
 int
 piperead(struct pipe *pi, uint64 addr, int n)
 {
+  
   int i;
   struct proc *pr = myproc();
   char ch;
 
+  // Nap truoc trang dich truoc khi giu spinlock.
+  int need = n;
+  if(need > PIPESIZE)
+    need = PIPESIZE;
+
+  if(need > 0 && prefaultuser(addr, need, 1) < 0)
+    return -1;
+
   acquire(&pi->lock);
+
   while(pi->nread == pi->nwrite && pi->writeopen){  //DOC: pipe-empty
     if(killed(pr)){
       release(&pi->lock);

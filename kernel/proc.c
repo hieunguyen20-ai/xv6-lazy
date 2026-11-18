@@ -102,6 +102,66 @@ allocpid()
   return pid;
 }
 
+ // Tim segment ELF chua dia chi ao va.
+struct segment *
+findseg(struct proc *p, uint64 va)
+{
+  if(p == 0)
+    return 0;
+
+  for(int i = 0; i < p->nseg; i++){
+    struct segment *s = &p->seg[i];
+    if(va >= s->va && va - s->va < s->memsz)
+      return s;
+  }
+  return 0;
+}
+
+// Nap truoc trang user khi chua giu spinlock.
+// write = 1: ghi vao user; write = 0: doc tu user.
+int
+prefaultuser(uint64 addr, uint64 len, int write)
+{
+  struct proc *p = myproc();
+  if(p == 0)
+    return -1;
+  if(len == 0)
+    return 0;
+  if(addr >= p->sz || len > p->sz - addr)
+    return -1;
+
+  uint64 a = PGROUNDDOWN(addr);
+  uint64 last = PGROUNDDOWN(addr + len - 1);
+
+  for(;;){
+    pte_t *pte = walk(p->pagetable, a, 0);
+
+    if(pte == 0 || (*pte & PTE_V) == 0){
+      if(vmfault(p->pagetable, a, p->sz) == 0)
+        return -1;
+      pte = walk(p->pagetable, a, 0);
+    }
+
+    if(pte == 0 ||
+       (*pte & (PTE_V | PTE_U)) != (PTE_V | PTE_U))
+      return -1;
+
+    if(write && (*pte & PTE_W) == 0)
+      return -1;
+
+    if(!write && (*pte & PTE_R) == 0)
+      return -1;
+
+    if(a == last)
+      break;
+
+    a += PGSIZE;
+  }
+
+  return 0;
+}
+
+
 // Look in the process table for an UNUSED proc.
 // If found, initialize state required to run in the kernel,
 // and return with p->lock held.
@@ -124,6 +184,9 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  p->exe = 0;
+  p->nseg = 0;
+  memset(p->seg, 0, sizeof(p->seg));
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -162,6 +225,11 @@ freeproc(struct proc *p)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
   p->sz = 0;
+
+  p->exe = 0;
+  p->nseg = 0;
+  memset(p->seg, 0, sizeof(p->seg));
+
   p->pid = 0;
   p->parent = 0;
   p->name[0] = 0;
@@ -295,6 +363,9 @@ fork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->nseg = p->nseg;
+  memmove(np->seg, p->seg, sizeof(p->seg));
+  np->exe = p->exe ? idup(p->exe) : 0;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -361,9 +432,17 @@ exit(int status)
   }
 
   begin_op();
-  iput(p->cwd);
-  end_op();
+
+  if(p->cwd)
+    iput(p->cwd);
   p->cwd = 0;
+
+  if(p->exe)
+    iput(p->exe);
+  p->exe = 0;
+  p->nseg = 0;
+
+  end_op();
 
   acquire(&wait_lock);
 
@@ -390,6 +469,9 @@ exit(int status)
 int
 wait(uint64 addr)
 {
+  if(addr != 0 && prefaultuser(addr, sizeof(int), 1) < 0)
+  return -1;
+  
   struct proc *pp;
   int havekids, pid;
   struct proc *p = myproc();

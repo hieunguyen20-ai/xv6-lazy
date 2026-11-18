@@ -84,8 +84,14 @@ consoleread(int user_dst, uint64 dst, int n)
   char cbuf;
 
   target = n;
+
+  // Nap truoc trang user truoc khi giu spinlock.
+  if(user_dst && n > 0 && prefaultuser(dst, n, 1) < 0)
+    return -1;
+
   acquire(&cons.lock);
   while(n > 0){
+
     // wait until interrupt handler has put some
     // input into cons.buffer.
     while(cons.r == cons.w){
