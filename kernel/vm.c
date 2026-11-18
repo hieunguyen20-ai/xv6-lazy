@@ -447,8 +447,16 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
   while(got_null == 0 && max > 0){
     va0 = PGROUNDDOWN(srcva);
     pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0)
-      return -1;
+    if(pa0 == 0){
+      // trang chưa có: heap lazy hoặc trang segment chưa nạp
+      struct proc *p = myproc();
+      if(p == 0 || pagetable != p->pagetable ||
+         vmfault(pagetable, va0, p->sz) == 0)
+        return -1;
+      pa0 = walkaddr(pagetable, va0);
+      if(pa0 == 0)
+        return -1;
+    }
     n = PGSIZE - (srcva - va0);
     if(n > max)
       n = max;
@@ -486,7 +494,15 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
   va = PGROUNDDOWN(va);
   pte_t *pte = walk(pagetable, va, 0);
   if(pte && (*pte & PTE_V))
-    return 0;                 
+    return 0; 
+  // Demand paging: trang thuộc một segment ELF thì đọc từ file
+  struct proc *p = myproc();
+  if(p && pagetable == p->pagetable){
+    struct segment *s = findseg(p, va);
+    if(s)
+      return loadsegpage(p, s, va);
+  }
+  // Còn lại là trang heap: cấp trang 0 như cũ                
   char *mem = kalloc();
   if(mem == 0)
     return 0;
