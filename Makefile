@@ -143,6 +143,7 @@ UPROGS=\
 	$U/_wc\
 	$U/_zombie\
 	$U/_lazytests\
+	$U/_leakcheck\
 	$U/_edgetests\
 	$U/_t11\
 
