@@ -497,3 +497,33 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
   }
   return (uint64)mem;
 }
+
+// Nạp một trang thuộc segment ELF từ file thực thi khi xảy ra page fault
+uint64
+loadsegpage(struct proc *p, struct segment *s, uint64 va)
+{
+  char *mem = kalloc();
+  if(mem == 0)
+    return 0;
+  memset(mem, 0, PGSIZE);
+
+  uint64 segoff = va - s->va;
+  if(segoff < s->filesz){
+    uint64 n = s->filesz - segoff;
+    if(n > PGSIZE)
+      n = PGSIZE;
+    ilock(p->exe);
+    int r = readi(p->exe, 0, (uint64)mem, s->off + segoff, n);
+    iunlock(p->exe);
+    if(r != n){
+      kfree(mem);
+      return 0;
+    }
+  }
+
+  if(mappages(p->pagetable, va, PGSIZE, (uint64)mem, PTE_R | PTE_U | s->perm) != 0){
+    kfree(mem);
+    return 0;
+  }
+  return (uint64)mem;
+}
