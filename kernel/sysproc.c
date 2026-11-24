@@ -105,3 +105,9 @@ uint64 sys_freepages(void) {
   // Goi ham dem so trang kfreecount()
   return kfreecount();
 }
+
+uint64
+sys_uptime_ticks(void)
+{
+  return r_time();
+}

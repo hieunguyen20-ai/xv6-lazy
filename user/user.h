@@ -23,6 +23,7 @@ char* sbrk(int);
 int sleep(int);
 int uptime(void);
 int freepages(void); // khai bao ten ham dem so luong trang trong de nguoi dung co the goi
+uint64 uptime_ticks(void);
 
 // ulib.c
 int stat(const char*, struct stat*);
