@@ -103,6 +103,11 @@ extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
 
+extern uint64 sys_faultaround(void);
+extern uint64 sys_getfaults(void);
+extern uint64 sys_uptime_ticks(void);
+
+
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
 static uint64 (*syscalls[])(void) = {
@@ -128,7 +133,14 @@ static uint64 (*syscalls[])(void) = {
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
 [SYS_freepages]   sys_freepages,
+<<<<<<< HEAD
 [SYS_faultaround] sys_faultaround,
+=======
+[SYS_faultaround]  sys_faultaround,
+[SYS_getfaults]    sys_getfaults,
+[SYS_uptime_ticks] sys_uptime_ticks,
+
+>>>>>>> origin/feature/week5-cuong
 };
 
 void

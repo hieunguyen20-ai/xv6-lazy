@@ -184,6 +184,11 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+
+  // Khoi tao bo dem page fault cua tien trinh moi.
+  memset(&p->fstat, 0, sizeof(p->fstat));
+  memset(&p->cfstat, 0, sizeof(p->cfstat));
+
   p->exe = 0;
   p->nseg = 0;
   memset(p->seg, 0, sizeof(p->seg));
@@ -225,6 +230,10 @@ freeproc(struct proc *p)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
   p->sz = 0;
+
+  // Xoa bo dem khi giai phong tien trinh.
+  memset(&p->fstat, 0, sizeof(p->fstat));
+  memset(&p->cfstat, 0, sizeof(p->cfstat));
 
   p->exe = 0;
   p->nseg = 0;
@@ -496,6 +505,13 @@ wait(uint64 addr)
             release(&wait_lock);
             return -1;
           }
+
+          // Cong don page fault cua con vao cha.
+          p->cfstat.heap += pp->fstat.heap + pp->cfstat.heap;
+          p->cfstat.seg += pp->fstat.seg + pp->cfstat.seg;
+          p->cfstat.bad += pp->fstat.bad + pp->cfstat.bad;
+          p->cfstat.around += pp->fstat.around + pp->cfstat.around;
+
           freeproc(pp);
           release(&pp->lock);
           release(&wait_lock);
@@ -773,7 +789,20 @@ procdump(void)
       state = states[p->state];
     else
       state = "???";
-    printf("%d %s %s", p->pid, state, p->name);
-    printf("\n");
+    
+    printf("%d %s %s\n", p->pid, state, p->name);
+
+    printf("  Fault: heap=%lu seg=%lu bad=%lu around=%lu\n",
+           p->fstat.heap,
+           p->fstat.seg,
+           p->fstat.bad,
+           p->fstat.around);
+
+    printf("  Children: heap=%lu seg=%lu bad=%lu around=%lu\n",
+           p->cfstat.heap,
+           p->cfstat.seg,
+           p->cfstat.bad,
+           p->cfstat.around);
+
   }
 }

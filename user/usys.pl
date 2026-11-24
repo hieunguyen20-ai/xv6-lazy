@@ -38,3 +38,6 @@ entry("sleep");
 entry("uptime");
 entry("freepages");
 entry("faultaround");
+entry("getfaults");
+entry("uptime_ticks");
+

@@ -21,4 +21,6 @@
 #define SYS_mkdir  20
 #define SYS_close  21
 #define SYS_freepages 22
-#define SYS_faultaround 23
+#define SYS_faultaround   23
+#define SYS_getfaults     24
+#define SYS_uptime_ticks  25

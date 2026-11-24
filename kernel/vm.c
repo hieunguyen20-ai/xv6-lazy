@@ -491,20 +491,31 @@ int faultaround_pages = 16;
 uint64
 vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
 {
-  if(va >= sz)
+ struct proc *p = myproc();
+  if(va >= sz){
+    if(p && pagetable == p->pagetable)
+      p->fstat.bad++;
     return 0;
+  }
+
   va = PGROUNDDOWN(va);
   pte_t *pte = walk(pagetable, va, 0);
-  if(pte && (*pte & PTE_V))
-    return 0; 
-  // Demand paging: trang thuộc một segment ELF thì đọc từ file
-  struct proc *p = myproc();
+
+  if(pte && (*pte & PTE_V)){
+    if(p && pagetable == p->pagetable)
+      p->fstat.bad++;
+    return 0;
+  }
+
+  
+  // Dem page fault cua segment.
   if(p && pagetable == p->pagetable){
     struct segment *s = findseg(p, va);
     if(s){
       uint64 pa = loadsegpage(p, s, va);       // trang bị fault
       if(pa == 0)
         return 0;
+      p->fstat.seg++;                          // bộ đếm của Cường
       // Fault-around: nạp thêm các trang kế tiếp chưa ánh xạ trong cùng segment
       for(int i = 1; i < faultaround_pages; i++){
         uint64 a = va + (uint64)i * PGSIZE;
@@ -515,10 +526,12 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
           continue;                            // trang đã có
         if(loadsegpage(p, s, a) == 0)
           break;                               // hết bộ nhớ: chỉ dừng nạp thêm
+        p->fstat.around++;                     // trang nạp thêm nhờ fault-around
       }
       return pa;
     }
   }
+
   // Còn lại là trang heap: cấp trang 0 như cũ                
   char *mem = kalloc();
   if(mem == 0)
@@ -528,7 +541,12 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
     kfree(mem);
     return 0;
   }
+  // Dem page fault cua heap.
+  if(p && pagetable == p->pagetable)
+    p->fstat.heap++;
+
   return (uint64)mem;
+
 }
 
 // Nạp một trang thuộc segment ELF từ file thực thi khi xảy ra page fault
