@@ -153,6 +153,8 @@ UPROGS=\
 	$U/_nop\
 	$U/_bigexit\
 	$U/_execbench\
+	$U/_pfcount\
+	$U/_t14cuong\
 	
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

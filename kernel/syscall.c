@@ -7,7 +7,6 @@
 #include "syscall.h"
 #include "defs.h"
 extern uint64 sys_freepages(void); //khai bao ham dem so trang trong
-extern uint64 sys_faultaround(void);
 // Fetch the uint64 at addr from the current process.
 int
 fetchaddr(uint64 addr, uint64 *ip)
@@ -102,7 +101,6 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
-extern uint64 sys_uptime_ticks(void);
 
 extern uint64 sys_faultaround(void);
 extern uint64 sys_getfaults(void);
@@ -134,18 +132,10 @@ static uint64 (*syscalls[])(void) = {
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
 [SYS_freepages]   sys_freepages,
-<<<<<<< HEAD
-<<<<<<< HEAD
-[SYS_faultaround] sys_faultaround,
-=======
 [SYS_faultaround]  sys_faultaround,
 [SYS_getfaults]    sys_getfaults,
 [SYS_uptime_ticks] sys_uptime_ticks,
 
->>>>>>> origin/feature/week5-cuong
-=======
-[SYS_uptime_ticks] sys_uptime_ticks,
->>>>>>> origin/feature/week5-dung
 };
 
 void
