@@ -484,6 +484,8 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
     return -1;
   }
 }
+int faultaround_pages = 16;
+#define FAULTAROUND_MAX 64
 // Cấp phát lazy một trang cho địa chỉ va.
 // Trả về địa chỉ vật lý của trang, hoặc 0 nếu va không hợp lệ hoặc hết bộ nhớ.
 uint64
@@ -499,8 +501,23 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
   struct proc *p = myproc();
   if(p && pagetable == p->pagetable){
     struct segment *s = findseg(p, va);
-    if(s)
-      return loadsegpage(p, s, va);
+    if(s){
+      uint64 pa = loadsegpage(p, s, va);       // trang bị fault
+      if(pa == 0)
+        return 0;
+      // Fault-around: nạp thêm các trang kế tiếp chưa ánh xạ trong cùng segment
+      for(int i = 1; i < faultaround_pages; i++){
+        uint64 a = va + (uint64)i * PGSIZE;
+        if(a >= s->va + s->memsz || a >= p->sz)
+          break;                               // hết segment
+        pte_t *pte2 = walk(pagetable, a, 0);
+        if(pte2 && (*pte2 & PTE_V))
+          continue;                            // trang đã có
+        if(loadsegpage(p, s, a) == 0)
+          break;                               // hết bộ nhớ: chỉ dừng nạp thêm
+      }
+      return pa;
+    }
   }
   // Còn lại là trang heap: cấp trang 0 như cũ                
   char *mem = kalloc();

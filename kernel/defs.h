@@ -180,6 +180,7 @@ int             copyinstr(pagetable_t, char *, uint64, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64);
 struct segment;
 uint64          loadsegpage(struct proc*, struct segment*, uint64);
+extern int      faultaround_pages;
 
 // plic.c
 void            plicinit(void);

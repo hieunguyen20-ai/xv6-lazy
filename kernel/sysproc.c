@@ -105,3 +105,13 @@ uint64 sys_freepages(void) {
   // Goi ham dem so trang kfreecount()
   return kfreecount();
 }
+uint64
+sys_faultaround(void)
+{
+  int n;
+  argint(0, &n);
+  int old = faultaround_pages;
+  if(n > 0)
+        faultaround_pages = n > 64 ? 64 : n;
+  return old;
+}
