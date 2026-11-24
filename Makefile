@@ -155,7 +155,8 @@ UPROGS=\
 	$U/_execbench\
 	$U/_pfcount\
 	$U/_t14cuong\
-	
+	$U/_seqread\
+
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 
