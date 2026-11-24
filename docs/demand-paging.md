@@ -172,12 +172,104 @@ copyout vẫn giữ kiểm tra PTE_U và PTE_W sau khi cấp trang.
    đổi ý nghĩa của phép đo bộ nhớ: tiến trình đang chạy có thể dùng thêm trang mà
    không hề có rò rỉ.
 
-## 11. Kiểm thử
+## 11. Fault-around (kernel/vm.c)
+
+Khi xảy ra fault trong một segment, ngoài trang bị fault, kernel nạp thêm tối đa
+N - 1 trang kế tiếp chưa ánh xạ trong cùng segment. Chương trình thường chạy mã và
+đọc dữ liệu tuần tự, nên các trang lân cận nhiều khả năng sẽ được dùng ngay sau đó.
+
+```c
+int faultaround_pages = 16;   // N; 1 = tắt fault-around
+
+uint64 pa = loadsegpage(p, s, va);       // trang bị fault
+if(pa == 0) return 0;
+p->fstat.seg++;
+for(int i = 1; i < faultaround_pages; i++){
+  uint64 a = va + (uint64)i * PGSIZE;
+  if(a >= s->va + s->memsz || a >= p->sz) break;   // hết segment
+  pte_t *pte2 = walk(pagetable, a, 0);
+  if(pte2 && (*pte2 & PTE_V)) continue;            // trang đã có
+  if(loadsegpage(p, s, a) == 0) break;             // hết bộ nhớ: dừng nạp thêm
+  p->fstat.around++;
+}
+return pa;
+```
+
+- vmfault vẫn trả về địa chỉ vật lý của trang bị fault, vì copyin/copyout dùng giá
+  trị này.
+- Nạp thêm thất bại thì chỉ dừng, không coi là lỗi, vì trang cần thiết đã có.
+- Chỉ áp dụng cho trang segment. Trang heap chưa được chạm thì cấp trước chỉ tốn
+  bộ nhớ.
+- N chỉnh được lúc chạy bằng system call faultaround(n) (số hiệu 23): n > 0 đặt
+  N = n (tối đa 64), luôn trả về giá trị cũ; faultaround(0) chỉ đọc. Lệnh `fa`
+  in hoặc đặt N từ shell.
+
+Kết quả đo bằng pfcount (số fault segment / số trang nạp thêm):
+
+| Chương trình | N = 1 | N = 4 | N = 8 | N = 16 |
+|--------------|-------|-------|-------|--------|
+| seqread (mảng data 96 KB) | 25 / 0 | 7 / 18 | 4 / 21 | 3 / 23 |
+| grep the README | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 |
+| usertests -q | 16 / 0 | | | 4 / 12 |
+
+Số lần fault giảm mạnh trong khi tổng số trang nạp gần như không đổi. Ở N = 16,
+seqread nạp 26 trang thay vì 25: một trang được nạp sẵn nhưng không dùng, đúng với
+đánh đổi của fault-around. Các chương trình nhỏ như grep chỉ có khoảng 1 trang mã
+và 1 trang dữ liệu (phần lớn kích thước file là thông tin gỡ lỗi), nên không có
+trang lân cận để nạp thêm.
+
+## 12. Bộ đếm page fault theo tiến trình
+
+```c
+struct faultstat {
+  uint64 heap;    // fault cấp trang 0 cho heap
+  uint64 seg;     // fault nạp trang segment từ file
+  uint64 bad;     // fault bị từ chối -> tiến trình bị kill
+  uint64 around;  // trang nạp thêm nhờ fault-around
+};
+// trong struct proc
+struct faultstat fstat;    // của chính tiến trình
+struct faultstat cfstat;   // cộng dồn từ các tiến trình con đã thu dọn
+```
+
+- Các bộ đếm được tăng trong vmfault() theo từng loại fault, và được xoá khi cấp
+  phát tiến trình mới.
+- Trong wait(), khi thu dọn một tiến trình con, bộ đếm fstat và cfstat của con
+  được cộng vào cfstat của cha (giống getrusage(RUSAGE_CHILDREN) trên Linux). Việc
+  này phải làm trước freeproc, vì sau đó dữ liệu của con không còn.
+- System call getfaults(who, &st) (số hiệu 24): who = 0 đọc fstat của chính tiến
+  trình, who = 1 đọc cfstat; kernel chép struct ra bộ nhớ user bằng copyout.
+  struct faultstat trong user/user.h phải giống hệt bản trong kernel.
+- pfcount <lệnh>: fork, tiến trình con exec lệnh, cha wait rồi gọi getfaults(1)
+  và in số fault của lệnh đó.
+- procdump (Ctrl-P) in bộ đếm Fault và Children của từng tiến trình.
+
+## 13. Đo thời gian khởi động exec
+
+- System call uptime_ticks() (số hiệu 25) trả về giá trị thanh ghi time, bộ đếm
+  10 MHz trên máy QEMU virt (độ phân giải 0,1 µs). Kiểu trả về là uint64; dùng
+  int sẽ tràn sau khoảng 214 giây.
+- execbench đo thời gian từ fork tới khi tiến trình con kết thúc cho các chương
+  trình nop (thoát ngay), bigexit (thoát ngay, có mảng dữ liệu khởi tạo khoảng
+  200 KB) và ls; mỗi phép đo lặp nhiều lần và lấy trung vị để loại nhiễu.
+- Bản gốc trước demand paging được dựng riêng (git worktree) để đo trên cùng máy.
+
+Kết quả (trung vị, µs) – Dũng bổ sung:
+
+| Chương trình | Bản gốc | Demand paging (N = 1) | Demand paging (N = 16) |
+|--------------|---------|------------------------|-------------------------|
+| nop | | | |
+| bigexit | | | |
+| ls | | | |
+
+## 14. Kiểm thử
 
 | Test | Nội dung | Kết quả |
 |------|----------|---------|
 | T8 (t8hieu) | echo, cat khớp từng byte; grep, wc, ls thoát 0 | PASS |
 | T11 (t11) | bss = 0, data đúng giá trị, ghi vào trang mã bị kill | PASS |
 | T12 (t12cuong) | exec 60 lần không rò rỉ inode; đọc pipe vào trang data; fork rồi đọc segment chưa nạp | PASS |
+| T13 (t13hieu, pfcount) | Kết quả không đổi với N = 1 và N = 16; số fault giảm khi N tăng | PASS |
+| T14 (t14cuong) | Bộ đếm heap tăng đúng; bad tăng khi con bị kill; bộ đếm con cộng vào cha | PASS |
 | edgetests, lazytests | Hồi quy lazy sbrk | PASS |
-| usertests đầy đủ | Toàn bộ test của xv6, gồm diskfull, outofinodes | ALL TESTS PASSED |
+| usertests | Toàn bộ test của xv6 | ALL TESTS PASSED |
