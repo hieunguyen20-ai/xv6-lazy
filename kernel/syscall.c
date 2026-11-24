@@ -102,6 +102,7 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
+extern uint64 sys_uptime_ticks(void);
 
 extern uint64 sys_faultaround(void);
 extern uint64 sys_getfaults(void);
@@ -134,6 +135,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_close]   sys_close,
 [SYS_freepages]   sys_freepages,
 <<<<<<< HEAD
+<<<<<<< HEAD
 [SYS_faultaround] sys_faultaround,
 =======
 [SYS_faultaround]  sys_faultaround,
@@ -141,6 +143,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_uptime_ticks] sys_uptime_ticks,
 
 >>>>>>> origin/feature/week5-cuong
+=======
+[SYS_uptime_ticks] sys_uptime_ticks,
+>>>>>>> origin/feature/week5-dung
 };
 
 void

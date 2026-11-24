@@ -150,6 +150,9 @@ UPROGS=\
 	$U/_t8hieu\
 	$U/_t13hieu\
 	$U/_fa\
+	$U/_nop\
+	$U/_bigexit\
+	$U/_execbench\
 	
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

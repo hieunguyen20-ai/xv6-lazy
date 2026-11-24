@@ -105,6 +105,7 @@ uint64 sys_freepages(void) {
   // Goi ham dem so trang kfreecount()
   return kfreecount();
 }
+<<<<<<< HEAD
 uint64
 sys_faultaround(void)
 {
@@ -114,4 +115,11 @@ sys_faultaround(void)
   if(n > 0)
         faultaround_pages = n > 64 ? 64 : n;
   return old;
+=======
+
+uint64
+sys_uptime_ticks(void)
+{
+  return r_time();
+>>>>>>> origin/feature/week5-dung
 }
