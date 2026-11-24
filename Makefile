@@ -148,6 +148,8 @@ UPROGS=\
 	$U/_edgetests\
 	$U/_t11\
 	$U/_t8hieu\
+	$U/_t13hieu\
+	$U/_fa\
 	
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
