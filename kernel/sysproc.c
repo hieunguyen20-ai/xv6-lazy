@@ -105,3 +105,35 @@ uint64 sys_freepages(void) {
   // Goi ham dem so trang kfreecount()
   return kfreecount();
 }
+
+ // Lay thong ke page fault cua tien trinh.
+ // who = 0: tien trinh hien tai.
+ // who = 1: cac tien trinh con da duoc wait thu don.
+uint64
+sys_getfaults(void)
+{
+  int who;
+  uint64 addr;
+  struct proc *p = myproc();
+  struct faultstat st;
+
+  // Lay hai tham so tu chuong trinh user.
+  argint(0, &who);
+  argaddr(1, &addr);
+
+  // Chon bo dem can doc.
+  if(who == 0){
+    st = p->fstat;
+  } else if(who == 1){
+    st = p->cfstat;
+  } else {
+    return -1;
+  }
+
+  // Sao chep ket qua ve bo nho user.
+  if(copyout(p->pagetable, addr, (char *)&st,
+             sizeof(st)) < 0)
+    return -1;
+
+  return 0;
+}

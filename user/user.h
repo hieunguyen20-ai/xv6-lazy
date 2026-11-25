@@ -1,5 +1,13 @@
 struct stat;
 
+struct faultstat {
+  uint64 heap;
+  uint64 seg;
+  uint64 bad;
+  uint64 around;
+};
+
+
 // system calls
 int fork(void);
 int exit(int) __attribute__((noreturn));
@@ -22,6 +30,10 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int faultaround(int n);
+int getfaults(int who, struct faultstat *st);
+uint64 uptime_ticks(void);
+
 int freepages(void); // khai bao ten ham dem so luong trang trong de nguoi dung co the goi
 
 // ulib.c
