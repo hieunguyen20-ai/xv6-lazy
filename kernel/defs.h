@@ -178,6 +178,7 @@ int             copyout(pagetable_t, uint64, char *, uint64);
 int             copyin(pagetable_t, char *, uint64, uint64);
 int             copyinstr(pagetable_t, char *, uint64, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64);
+extern int      faultaround_pages;
 struct segment;
 uint64          loadsegpage(struct proc*, struct segment*, uint64);
 

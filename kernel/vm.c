@@ -484,6 +484,7 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
     return -1;
   }
 }
+int faultaround_pages = 16;
 // Cấp phát lazy một trang cho địa chỉ va.
 // Trả về địa chỉ vật lý của trang, hoặc 0 nếu va không hợp lệ hoặc hết bộ nhớ.
 uint64
@@ -513,8 +514,27 @@ vmfault(pagetable_t pagetable, uint64 va, uint64 sz)
     if(s){
       uint64 pa = loadsegpage(p, s, va);
 
-      if(pa != 0)
-        p->fstat.seg++;
+      if(pa == 0)
+        return 0;
+
+      p->fstat.seg++;
+
+      // Fault-around: nap cac trang tiep theo trong cung segment.
+      for(int i = 1; i < faultaround_pages; i++){
+        uint64 a = va + (uint64)i * PGSIZE;
+
+        if(a >= s->va + s->memsz || a >= p->sz)
+          break;
+
+        pte_t *pte2 = walk(pagetable, a, 0);
+        if(pte2 && (*pte2 & PTE_V))
+          continue;
+
+        if(loadsegpage(p, s, a) == 0)
+          break;
+
+        p->fstat.around++;
+      }
 
       return pa;
     }

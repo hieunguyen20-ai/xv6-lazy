@@ -105,6 +105,27 @@ uint64 sys_freepages(void) {
   // Goi ham dem so trang kfreecount()
   return kfreecount();
 }
+// Dieu chinh so trang fault-around.
+uint64
+sys_faultaround(void)
+{
+  int n;
+  argint(0, &n);
+
+  int old = faultaround_pages;
+
+  if(n > 0)
+    faultaround_pages = n > 64 ? 64 : n;
+
+  return old;
+}
+
+// Tra ve so tick hien tai.
+uint64
+sys_uptime_ticks(void)
+{
+  return r_time();
+}
 
  // Lay thong ke page fault cua tien trinh.
  // who = 0: tien trinh hien tai.
