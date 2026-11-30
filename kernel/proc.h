@@ -90,6 +90,13 @@ struct segment {
   int perm;
 };
 
+struct faultstat {
+  uint64 heap;
+  uint64 seg;
+  uint64 bad;
+  uint64 around;
+};
+
 // Per-process state
 struct proc {
   struct spinlock lock;
@@ -117,6 +124,12 @@ struct proc {
   struct inode *exe;
   struct segment seg[NSEG];
   int nseg;
+
+  // Bo dem page fault cua tien trinh.
+  struct faultstat fstat;
+
+  // Tong bo dem cua cac tien trinh con da thu don.
+  struct faultstat cfstat;
 
   char name[16];               // Process name (debugging)
 };

@@ -148,7 +148,15 @@ UPROGS=\
 	$U/_edgetests\
 	$U/_t11\
 	$U/_t8hieu\
-	
+	$U/_t13hieu\
+	$U/_fa\
+	$U/_nop\
+	$U/_bigexit\
+	$U/_execbench\
+	$U/_pfcount\
+	$U/_t14cuong\
+	$U/_seqread\
+
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 
