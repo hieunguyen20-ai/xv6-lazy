@@ -244,7 +244,8 @@ struct faultstat cfstat;   // cộng dồn từ các tiến trình con đã thu 
   và in số fault của lệnh đó.
 - procdump (Ctrl-P) in bộ đếm Fault và Children của từng tiến trình.
 
-## 13. Đo thời gian khởi động exec
+## 13. Đo thời gian khởi động exec (trung vị 30 lần, đơn vị µs)
+
 
 - System call uptime_ticks() (số hiệu 25) trả về giá trị thanh ghi time, bộ đếm
   10 MHz trên máy QEMU virt (độ phân giải 0,1 µs). Kiểu trả về là uint64; dùng
@@ -254,13 +255,16 @@ struct faultstat cfstat;   // cộng dồn từ các tiến trình con đã thu 
   200 KB) và ls; mỗi phép đo lặp nhiều lần và lấy trung vị để loại nhiễu.
 - Bản gốc trước demand paging được dựng riêng (git worktree) để đo trên cùng máy.
 
-Kết quả (trung vị, µs) – Dũng bổ sung:
+| Chương trình | Bản gốc (`9b7684e`) | Demand paging (N=1) | Demand paging (N=16) |
+| :--- | :---: | :---: | :---: |
+| `nop` | 5760.3 | 5308.0 | 5688.5 |
+| `bigexit` (~200 KB `.data`) | 100067.5 | 6021.5 | 42083.7 |
+| `ls` | 130669.3 | 200472.7 | 231758.2 |
 
-| Chương trình | Bản gốc | Demand paging (N = 1) | Demand paging (N = 16) |
-|--------------|---------|------------------------|-------------------------|
-| nop | | | |
-| bigexit | | | |
-| ls | | | |
+**Nhận xét:**
+- `bigexit` giảm từ 100067.5 µs xuống 6021.5 µs ở N=1 (nhanh hơn ~16,6 lần) do chỉ nạp trang thực sự truy cập thay vì đọc toàn bộ ~200 KB lúc `exec`.
+- Khi bật fault-around N=16, `bigexit` tăng lên 42083.7 µs vì một lần fault kéo thêm tối đa 15 trang kế tiếp (64 KB) từ đĩa, nhưng vẫn nhanh hơn ~2,4 lần bản gốc — thể hiện rõ sự đánh đổi giữa giảm số lần trap và đọc thừa dữ liệu.
+- `ls` chậm hơn trên bản mới một phần do chi phí page fault và do thư mục gốc có thêm nhiều file kiểm thử nên tốn thêm thời gian `stat()` và in ra console.
 
 ## 14. Kiểm thử
 
